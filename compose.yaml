@@ -1,0 +1,32 @@
+name: bom-parts
+
+services:
+  partdb:
+    image: jbtronics/part-db1:2.22.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - uploads:/var/www/html/uploads
+      - public_media:/var/www/html/public/media
+      - database:/var/www/html/var/db
+    environment:
+      DATABASE_URL: sqlite:///%kernel.project_dir%/var/db/app.db
+      DATABASE_SQLITE_ENFORCE_FOREIGN_KEYS: "1"
+      APP_ENV: docker
+      APP_SECRET: ${APP_SECRET:?Generate a local .env as described in README.md}
+      DEFAULT_LANG: en
+      DEFAULT_TIMEZONE: America/Chicago
+      BASE_CURRENCY: USD
+      INSTANCE_NAME: Parts Inventory
+      ALLOW_ATTACHMENT_DOWNLOADS: "0"
+      USE_GRAVATAR: "0"
+      TRUSTED_HOSTS: '^(localhost|127\.0\.0\.1)$'
+
+volumes:
+  uploads:
+    name: bom-parts-uploads
+  public_media:
+    name: bom-parts-public-media
+  database:
+    name: bom-parts-database
