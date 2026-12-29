@@ -122,6 +122,18 @@ Rows marked `ORDER` share a value with an order line; check those first.
 does not identify what is in the bin. Fill the blank columns only with what you
 can verify. The script does not update Part-DB.
 
+Preview the filled sheet as a list of field changes, then add `--apply` once
+you have reviewed it. Back up first, and use a short-lived API token with edit
+scope that you revoke afterwards:
+
+```powershell
+python tools\generic_apply.py --database private\snapshot.db --sheet private\generic-bins.csv --preview private\preview.csv
+```
+
+`--overrides` takes a private CSV (`lot_id,package,voltage,tolerance,count,preferred,note`)
+that corrects individual rows without editing the sheet. A field that changed in
+Part-DB since the snapshot is skipped, not overwritten.
+
 ## References
 
 - [Docker installation](https://docs.part-db.de/installation/installation_docker.html)
