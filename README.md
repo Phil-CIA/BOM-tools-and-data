@@ -150,6 +150,20 @@ python tools\generic_apply.py --database private\snapshot.db --sheet private\gen
 that corrects individual rows without editing the sheet. A field that changed in
 Part-DB since the snapshot is skipped, not overwritten.
 
+### Fill bin specs from purchase history
+
+After new orders are imported, `tools/specs_from_history.py` records the
+tolerance, or voltage and dielectric, on generic chip bins: the lowest rating
+ever bought for that value and package, marked "From purchase history". Use it
+only for bins filled from recorded orders. Mixed bins are skipped and bins
+already annotated are left alone. Run it on a database snapshot, review the
+preview, then rerun with `--apply` and a short-lived edit token:
+
+```powershell
+python tools\specs_from_history.py --database snapshot.db `
+  --boxes BOX-01 BOX-02 --preview specs-preview.csv
+```
+
 ## References
 
 - [Docker installation](https://docs.part-db.de/installation/installation_docker.html)
