@@ -107,6 +107,21 @@ enable creation of unknown data structures, mark all parts "Needs review",
 and abort on validation error. Review before importing: this is a creation
 batch, not a safe repeatable synchronization. Reimporting can create duplicates.
 
+### Identify generic resistor and capacitor bins
+
+Make a fill-in sheet from a database snapshot (never the live file) and an
+order CSV with `Value`, `Package` and `Designator` columns:
+
+```powershell
+docker cp bom-parts-partdb-1:/var/www/html/var/db/app.db private\snapshot.db
+python tools\generic_review.py --database private\snapshot.db --order <order.csv> --output private\generic-bins.csv
+```
+
+Rows marked `ORDER` share a value with an order line; check those first.
+`purchased_candidates` lists parts of the same value from purchase history; it
+does not identify what is in the bin. Fill the blank columns only with what you
+can verify. The script does not update Part-DB.
+
 ## References
 
 - [Docker installation](https://docs.part-db.de/installation/installation_docker.html)
