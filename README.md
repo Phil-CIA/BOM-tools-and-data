@@ -77,6 +77,22 @@ Start with a small sample from both distributors, marked "Needs review".
 The upstream importer writes directly to the database, so back up first.
 Supplier metadata lookup is separate from importing an order history.
 
+### Agent access (MCP)
+
+Local agents read the inventory through Part-DB's MCP server at
+`http://localhost:8080/mcp`; it works only while the container is running.
+
+- In System settings, AI tab: enable MCP and leave the part-editing tools off.
+- Give the user the "Use MCP tools" API permission and create a **Read-Only**
+  API token. Tokens expire; create a new one when access starts failing with 401.
+- Add the server to `%USERPROFILE%\.copilot\mcp-config.json` as an `http`
+  server with an `Authorization: Bearer <token>` header. Never commit the token.
+- Tell agents to check inventory before proposing parts, in
+  `%USERPROFILE%\.copilot\copilot-instructions.md`. Stock counts for resistors
+  and capacitors are on the `(generic)` bin entries, not the part numbers.
+
+Search results, including purchase notes, are sent to the AI model.
+
 ### Prepare distributor exports
 
 The standard-library Python helper prepares files only; it never accesses the
