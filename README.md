@@ -123,6 +123,25 @@ enable creation of unknown data structures, mark all parts "Needs review",
 and abort on validation error. Review before importing: this is a creation
 batch, not a safe repeatable synchronization. Reimporting can create duplicates.
 
+#### Reconcile a new order before importing
+
+After an order is placed, use its LCSC and DigiKey order exports and a fresh,
+consistent SQLite backup of Part-DB. These exports must use the filename and
+column formats accepted by `prepare_import.py` above; cart uploads are not
+order exports. Keep the backup, manifest and outputs private:
+
+```powershell
+python tools\prepare_import.py --manifest private\order-files.json --source private\orders --output private\order-review --database private\snapshot.db
+```
+
+`reconciliation.csv` lists every order line as `existing`, `new`, or `review`,
+with the reason and matching Part-DB IDs. Matches use supplier SKU and then
+manufacturer plus MPN; conflicting or duplicate matches require review.
+`new_parts.csv` contains only new-part candidates, not an automatic import.
+Review the report and approve any import separately. No stock, locations or
+database records are changed. Mouser exports are not supported; review those
+lines manually. Repeat with a fresh snapshot if the inventory changes.
+
 ### Identify generic resistor and capacitor bins
 
 Make a fill-in sheet from a database snapshot (never the live file) and an

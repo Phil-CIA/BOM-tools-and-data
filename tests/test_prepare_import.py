@@ -1,9 +1,14 @@
 import csv
+import json
+import sqlite3
+import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
-from tools.prepare_import import build_catalog, category, combine, read_order
+from tools.prepare_import import build_catalog, category, combine, read_order, reconcile
 
 
 class ImportTests(unittest.TestCase):
@@ -94,6 +99,92 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(category("19ns@4.5V,50pF SO-16 Shift Registers"), "ICs>Logic and interface")
         self.assertEqual(category("High Side Switch OR Controllers, Ideal Diodes"), "ICs>Power")
         self.assertEqual(category("47uF 100V Through Hole"), "Passives>Capacitors")
+
+
+class ReconciliationTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.database = Path(self.directory.name) / "snapshot.db"
+        with closing(sqlite3.connect(self.database)) as db:
+            db.executescript("""
+                CREATE TABLE manufacturers (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE suppliers (id INTEGER PRIMARY KEY, name TEXT);
+                CREATE TABLE parts (id INTEGER PRIMARY KEY, manufacturer_product_number TEXT,
+                                    id_manufacturer INTEGER);
+                CREATE TABLE orderdetails (part_id INTEGER, id_supplier INTEGER, supplierpartnr TEXT);
+                INSERT INTO manufacturers VALUES (1, 'Example'), (2, 'Other'), (3, 'Texas Instruments');
+                INSERT INTO suppliers VALUES (1, 'LCSC'), (2, 'DigiKey');
+                INSERT INTO parts VALUES
+                    (1, 'P-1', 1), (2, 'P-2', 2), (3, 'DUP', 1),
+                    (4, 'DUP', 1), (5, 'NO-MAKER', NULL), (6, 'P-6', 1),
+                    (7, 'TI-PART', 3);
+                INSERT INTO orderdetails VALUES
+                    (1, 1, 'C100'), (1, 1, 'C100'), (2, 1, 'C200'),
+                    (3, 1, 'SHARED'), (4, 1, 'SHARED'), (5, 1, 'C500');
+            """)
+            db.commit()
+
+    def line(self, sku="C100", mpn="P-1", manufacturer="Example", supplier="LCSC"):
+        return {"sku": sku, "mpn": mpn, "manufacturer": manufacturer, "supplier": supplier}
+
+    def test_exact_sku_and_mpn_match_and_missing_supplier_link(self):
+        results = reconcile([
+            self.line(),
+            self.line(supplier="DigiKey", sku="C100"),
+            self.line(sku="C700", mpn="TI-PART", manufacturer="TI"),
+            self.line(sku="NEW", mpn="NEW-PART"),
+        ], self.database)
+        self.assertEqual([r["status"] for r in results], ["existing", "existing", "existing", "new"])
+        self.assertEqual(results[0]["candidate_part_ids"], "1")
+        self.assertIn("not linked", results[1]["reason"])
+
+    def test_conflicts_ambiguity_and_incomplete_identity_require_review(self):
+        results = reconcile([
+            self.line(sku="C100", mpn="P-6"),
+            self.line(sku="C200", mpn="P-2", manufacturer="Example"),
+            self.line(sku="SHARED", mpn="DUP"),
+            self.line(sku="C500", mpn="NO-MAKER"),
+            self.line(sku="C999", mpn="P-2", manufacturer="Example"),
+        ], self.database)
+        self.assertTrue(all(r["status"] == "review" for r in results))
+        self.assertEqual(results[0]["candidate_part_ids"], "1;6")
+        self.assertEqual(results[2]["candidate_part_ids"], "3;4")
+
+    def test_conflicting_input_skus_and_manufacturers_require_review(self):
+        results = reconcile([
+            self.line(sku="SAME", mpn="NEW1"),
+            self.line(sku="SAME", mpn="NEW2"),
+            self.line(sku="A", mpn="NEW3", manufacturer="Example"),
+            self.line(sku="B", mpn="NEW3", manufacturer="Other"),
+        ], self.database)
+        self.assertTrue(all(r["status"] == "review" for r in results))
+
+    def test_cli_writes_new_candidates_only_and_leaves_snapshot_unchanged(self):
+        source = Path(self.directory.name)
+        (source / "LCSC__WM123_20261219.csv").write_text(
+            "LCSC Part Number,Manufacture Part Number,Manufacturer,Description,"
+            "Quantity,Package,Unit Price($),Ext.Price($)\n"
+            "C100,P-1,Example,Resistor,5,0805,0.12,0.60\n"
+            "CNEW,NEW-PART,Example,Resistor,5,0805,0.12,0.60\n"
+            "CX,P-2,Example,Resistor,5,0805,0.12,0.60\n",
+            encoding="utf-8",
+        )
+        manifest = source / "manifest.json"
+        manifest.write_text(json.dumps(["LCSC__WM123_20261219.csv"]), encoding="utf-8")
+        output = source / "output"
+        before = self.database.read_bytes()
+        subprocess.run(
+            [sys.executable, "-m", "tools.prepare_import", "--manifest", str(manifest),
+             "--source", str(source), "--output", str(output), "--database", str(self.database)],
+            check=True, capture_output=True,
+        )
+        with (output / "reconciliation.csv").open(encoding="utf-8-sig", newline="") as stream:
+            self.assertEqual([r["status"] for r in csv.DictReader(stream)], ["existing", "new", "review"])
+        with (output / "new_parts.csv").open(encoding="utf-8-sig", newline="") as stream:
+            self.assertEqual([r["mpn"] for r in csv.DictReader(stream)], ["NEW-PART"])
+        self.assertFalse((output / "partdb_import.csv").exists())
+        self.assertEqual(self.database.read_bytes(), before)
 
 
 if __name__ == "__main__":

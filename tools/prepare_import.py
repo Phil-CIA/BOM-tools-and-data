@@ -6,7 +6,9 @@ import hashlib
 import html
 import json
 import re
+import sqlite3
 from collections import Counter, defaultdict
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -198,6 +200,78 @@ def build_catalog(lines):
     return catalog, rankings
 
 
+def key(text):
+    return (text or "").strip().casefold()
+
+
+def reconcile(lines, database):
+    """Classify order lines against a read-only Part-DB snapshot."""
+    uri = f"{database.resolve().as_uri()}?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as connection:
+        parts = {
+            part_id: {"mpn": key(mpn), "manufacturer": key(manufacturer_name(maker or ""))}
+            for part_id, mpn, maker in connection.execute(
+                "select p.id, p.manufacturer_product_number, m.name from parts p "
+                "left join manufacturers m on m.id = p.id_manufacturer")
+        }
+        orderdetails = connection.execute(
+            "select o.part_id, s.name, o.supplierpartnr from orderdetails o "
+            "join suppliers s on s.id = o.id_supplier").fetchall()
+
+    by_sku, by_mpn = defaultdict(set), defaultdict(set)
+    for part_id, part in parts.items():
+        if part["mpn"]:
+            by_mpn[part["mpn"]].add(part_id)
+    for part_id, supplier, sku in orderdetails:
+        if key(sku):
+            by_sku[(key(supplier), key(sku))].add(part_id)
+
+    input_skus, input_mpns = defaultdict(set), defaultdict(set)
+    for line in lines:
+        maker = key(manufacturer_name(line["manufacturer"]))
+        mpn = key(line["mpn"])
+        input_skus[(key(line["supplier"]), key(line["sku"]))].add((maker, mpn))
+        input_mpns[mpn].add(maker)
+
+    report = []
+    for line in lines:
+        maker = key(manufacturer_name(line["manufacturer"]))
+        mpn = key(line["mpn"])
+        sku_key = (key(line["supplier"]), key(line["sku"]))
+        sku_matches = by_sku[sku_key]
+        mpn_matches = by_mpn[mpn]
+        exact = {i for i in mpn_matches if parts[i]["manufacturer"] == maker}
+        candidates = sku_matches | mpn_matches
+        if len(input_skus[sku_key]) > 1:
+            status, reason = "review", "Supplier SKU has conflicting identities in the input"
+        elif len(input_mpns[mpn]) > 1:
+            status, reason = "review", "MPN has different manufacturers in the input"
+        elif len(sku_matches) > 1 or len(exact) > 1:
+            status, reason = "review", "Multiple inventory records match"
+        elif sku_matches:
+            part_id = next(iter(sku_matches))
+            part = parts[part_id]
+            if not part["mpn"] or not part["manufacturer"]:
+                status, reason = "review", "SKU match has incomplete manufacturer or MPN"
+            elif part["mpn"] != mpn or part["manufacturer"] != maker:
+                status, reason = "review", "SKU match conflicts with manufacturer or MPN"
+            elif exact != sku_matches:
+                status, reason = "review", "SKU and manufacturer/MPN point to different records"
+            else:
+                status, reason = "existing", "Supplier SKU and manufacturer/MPN match"
+        elif exact:
+            status, reason = "existing", "Manufacturer and MPN match; supplier SKU not linked"
+        elif mpn_matches:
+            status, reason = "review", "MPN already exists with different or missing manufacturer"
+        else:
+            status, reason = "new", "No supplier SKU or MPN match"
+        report.append({
+            **line, "status": status, "reason": reason,
+            "candidate_part_ids": ";".join(str(i) for i in sorted(candidates)),
+        })
+    return report
+
+
 def write_csv(path, rows):
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
@@ -210,6 +284,8 @@ def main():
     parser.add_argument("--manifest", type=Path, required=True, help="JSON list of exact source filenames")
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True, help="New private output directory")
+    parser.add_argument("--database", type=Path,
+                        help="Read-only Part-DB snapshot; classify before creating imports")
     args = parser.parse_args()
     names = json.loads(args.manifest.read_text(encoding="utf-8"))
     if not isinstance(names, list) or not names or any(
@@ -219,6 +295,7 @@ def main():
     paths = [args.source / name for name in names]
     lines, duplicates = combine(paths)
     catalog, rankings = build_catalog(lines)
+    report = reconcile(lines, args.database) if args.database else None
     summary = {
         "source_files": len(paths), "duplicate_exports_skipped": duplicates,
         "distinct_orders": len({(p["supplier"], p["order"]) for p in lines}),
@@ -231,7 +308,22 @@ def main():
     }
     args.output.mkdir(parents=True, exist_ok=False)
     write_csv(args.output / "purchase_lines.csv", lines)
-    write_csv(args.output / "partdb_import.csv", catalog)
+    if report is None:
+        write_csv(args.output / "partdb_import.csv", catalog)
+    else:
+        write_csv(args.output / "reconciliation.csv", report)
+        new_keys = {(key(manufacturer_name(r["manufacturer"])), key(r["mpn"]))
+                    for r in report if r["status"] == "new"}
+        blocked_keys = {(key(manufacturer_name(r["manufacturer"])), key(r["mpn"]))
+                        for r in report if r["status"] != "new"}
+        new_catalog = [p for p in catalog
+                       if (key(p["manufacturer"]), key(p["mpn"])) in new_keys - blocked_keys]
+        with (args.output / "new_parts.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(catalog[0]))
+            writer.writeheader()
+            writer.writerows(new_catalog)
+        summary["reconciliation"] = dict(Counter(r["status"] for r in report))
+        summary["new_part_candidates"] = len(new_catalog)
     write_csv(args.output / "purchase_frequency.csv", rankings)
     (args.output / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps({k: v for k, v in summary.items() if k != "source_sha256"}, indent=2))
