@@ -16,6 +16,11 @@ protection parts.
 
 ## When to vet
 
+**Every need should have a standard.** Without one, anything works and SKUs multiply. A need
+is a function plus its key ratings, for example "3.3 V LDO, up to 500 mA" or "100 nF 0805 decoupling".
+If a need has no `preferred` part, the first vetting sets the standard (section 6). After that,
+designs use the standard unless a switch reason from section 4 applies.
+
 Vet a part once, then reuse it. Part data changes slowly, so don't repeat the work.
 
 - **Vetted part** (Part-DB tag `preferred`, or `approved-alternate` for its noted application):
