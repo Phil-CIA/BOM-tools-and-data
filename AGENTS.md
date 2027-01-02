@@ -8,10 +8,24 @@ instructions. This file has the full procedure.
 
 Pick the best part for the design **and** keep the number of SKUs small. Almost every part
 chosen ends up in inventory, so every new SKU is a long-term cost. Stocked parts are the
-default, but they're re-vetted each time they're used. Being on hand doesn't mean a part is approved.
+default, but being on hand doesn't mean a part has been vetted.
 
-Be pragmatic, not exhaustive. Use a quick check for passives and a closer look for ICs,
-power parts and protection parts.
+This is low-volume engineering and prototyping, not production optimization. Be pragmatic,
+not exhaustive. Use a quick check for passives and a closer look for ICs, power parts and
+protection parts.
+
+## When to vet
+
+Vet a part once, then reuse it. Part data changes slowly, so don't repeat the work.
+
+- **Vetted part** (Part-DB tag `preferred`, or `approved-alternate` for its noted application):
+  reuse it with no re-vetting. Only check its stock status (step 1).
+- **Not yet vetted** (a new part, or a Part-DB part without one of those tags, such as purchase
+  history or bin contents): vet it once, the first time it goes into a design (steps 2–4). Then
+  propose tagging the result (section 6) so it isn't vetted again.
+- **Re-vet only on a trigger** noticed during normal work: when ordering, the distributor shows
+  the part as NRND or EOL, or it can't be bought; the part falls short in a design; or the owner asks.
+  There's no periodic review and no re-check on every reuse.
 
 ## 1. Find candidates in Part-DB
 
@@ -76,6 +90,7 @@ for each rating. Score = Σ(weight × rating ÷ 2), out of 100.
 
 ## 4. Keep or switch
 
+This applies only while vetting a part that isn't vetted yet, or when a re-vet trigger has fired.
 When a Part-DB part (stocked or bought before) passes, it's the default. It usually wins the comparison
 anyway because it scores 2 on SKU consolidation. Recommend switching only if one of these is true:
 
@@ -96,13 +111,14 @@ A higher popularity score alone isn't a reason to switch.
   band. Don't over-spec when it changes the footprint, or when the higher rating changes behavior that
   matters (e.g. MLCC DC-bias capacitance, MOSFET gate charge).
 
-## 6. Migration
+## 6. Recording the result and migration
 
-When a switch is recommended, agents can't edit Part-DB, so they output a **proposed change list**
-and the owner applies it:
+After vetting, agents can't edit Part-DB, so they output a **proposed change list** and the
+owner applies it. This record is what stops a part from being vetted again.
 
 | Part | Change | Reason |
 |---|---|---|
+| Vetted part kept (MPN) | Add tag `preferred` | Vetted for this design; no better option found |
 | New part (MPN, SKUs) | Add tag `preferred` | e.g. 35% cheaper at 100 pcs, same footprint |
 | Old part (MPN) | Add tag `avoid-new-designs` | Superseded by the new part |
 | Alternate (MPN) | Add tag `approved-alternate`, note the application | Drop-in for this application only |
@@ -125,9 +141,9 @@ One line per BOM line:
 - **Recommendation:** Use stocked · Order more of stocked · New part (no Part-DB part fits) ·
   Migrate to X.
 - **Reason:** one line giving price at the buy quantity, availability, lifecycle, and any risk flag or
-  spec source.
+  spec source. For an already vetted part, just write "vetted (`preferred`)".
 
-For ICs, power parts and protection parts, add a short score table for the top 2–3 candidates.
+For ICs, power parts and protection parts that are being vetted, add a short score table for the top 2–3 candidates.
 
 ## Worked examples
 
