@@ -69,9 +69,11 @@ upstream migration-managed schema.
   Purchased quantities are not current stock: leave stock unknown until counted.
   Retain dated order lines separately for purchase-frequency analysis.
 - Require agents to search existing suitable parts before proposing a new SKU.
-  Check electrical specifications, package and pinout before ranking by
-  preference, price and availability. US-based manufacturers are a preference,
-  not a claim about where a component was manufactured.
+  Check electrical specifications, package and pinout, then weigh price, SKU
+  consolidation, availability, popularity and US-based manufacturer. US-based
+  manufacturers are a preference, not a claim about where a component was
+  manufactured. See [AGENTS.md](AGENTS.md) for the full selection, vetting and
+  migration procedure.
 
 Start with a small sample from both distributors, marked "Needs review".
 The upstream importer writes directly to the database, so back up first.
