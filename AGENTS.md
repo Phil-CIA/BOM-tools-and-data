@@ -67,11 +67,14 @@ for each rating. Score = Σ(weight × rating ÷ 2), out of 100.
 
 | Factor | Weight | 2 (good) | 1 (OK) | 0 (poor) |
 |---|---|---|---|---|
-| Price at the buy quantity | 35 | Within 10% of the cheapest | 10–25% above the cheapest | More than 25% above |
-| SKU consolidation | 25 | Reuses a Part-DB part, or one part covers several needs | Standard value or rating likely to be reused | One-off |
-| Availability | 20 | Buyable now at the buy quantity from 2 or more of LCSC, DigiKey and Mouser | Buyable from one source, or a short stated lead time | Not buyable at the buy quantity, long lead time, or allocation |
-| Popularity | 15 | 3–4 of the proxies below | 1–2 proxies | None |
+| Price at the buy quantity | 15 | Within 25% of the cheapest | Up to 2× the cheapest | More than 2× the cheapest |
+| SKU consolidation | 30 | Reuses a Part-DB part, or one part covers several needs | Standard value or rating likely to be reused | One-off |
+| Availability | 30 | Buyable now at the buy quantity from 2 or more of LCSC, DigiKey and Mouser | Buyable from one source, or a short stated lead time | Not buyable at the buy quantity, long lead time, or allocation |
+| Popularity | 20 | 3–4 of the proxies below | 1–2 proxies | None |
 | US manufacturer | 5 | US-based manufacturer | — | Other |
+
+The weights suit low-volume prototyping. Waiting for parts, extra SKUs and poorly documented
+parts cost more than unit price at 10–100 pieces.
 
 - **Buy quantity:** 100 for passives, 10 for ICs and other parts. Compare prices at that quantity.
 - **Availability** means you can get the part when you need it, from more than one source.
@@ -96,10 +99,10 @@ anyway because it scores 2 on SKU consolidation. Recommend switching only if one
 
 - (a) it fails a requirement
 - (b) its availability risk is material: it's NRND or EOL, or it scores 0 on availability
-- (c) the best alternative is at least 25% cheaper at the buy quantity, or has a spec gain that
-  matters for this design
+- (c) an alternative has a spec gain that clearly matters for this design
 
-A higher popularity score alone isn't a reason to switch.
+Price alone isn't a reason to switch, because at prototype volume the saving is smaller than the cost
+of another SKU. A higher popularity score alone isn't a reason either.
 
 ## 5. Consolidation guidance
 
@@ -107,8 +110,8 @@ A higher popularity score alone isn't a reason to switch.
 - For R/C values, use the bin's preferred part as the standard rating and dielectric for that
   value and package.
 - Over-spec to reuse an existing SKU (higher voltage, X7R instead of X5R, 1% instead of 5%, higher
-  current) when the package and footprint are unchanged and the price stays within the 25%
-  band. Don't over-spec when it changes the footprint, or when the higher rating changes behavior that
+  current) when the package and footprint are unchanged and the price is no more than about 2×.
+  Don't over-spec when it changes the footprint, or when the higher rating changes behavior that
   matters (e.g. MLCC DC-bias capacitance, MOSFET gate charge).
 
 ## 6. Recording the result and migration
@@ -119,7 +122,7 @@ owner applies it. This record is what stops a part from being vetted again.
 | Part | Change | Reason |
 |---|---|---|
 | Vetted part kept (MPN) | Add tag `preferred` | Vetted for this design; no better option found |
-| New part (MPN, SKUs) | Add tag `preferred` | e.g. 35% cheaper at 100 pcs, same footprint |
+| New part (MPN, SKUs) | Add tag `preferred` | e.g. old part went NRND; new part is a drop-in on the same footprint |
 | Old part (MPN) | Add tag `avoid-new-designs` | Superseded by the new part |
 | Alternate (MPN) | Add tag `approved-alternate`, note the application | Drop-in for this application only |
 
@@ -150,18 +153,18 @@ For ICs, power parts and protection parts that are being vetted, add a short sco
 These use illustrative numbers, not real quotes.
 
 **Keep a stocked part.** You need a 10 kΩ 0805 resistor. The bin `10 kΩ resistor 0805 (generic)` has
-located stock. An alternative is 5% cheaper. That's below the 25% threshold, so: *Have · Use stocked*.
+located stock. An alternative is 30% cheaper. Price alone isn't a reason to switch, so: *Have · Use stocked*.
 
-**Switch at 25% or more savings.** You need a 3.3 V LDO, and Part-DB has one bought before with no count. An
-Active, pin-compatible alternative is 40% cheaper at 10 pcs and in stock at all three
-distributors. That meets (c), so: *Bought before · Migrate to X*, plus a change list (new part
+**Switch on availability.** You need a 3.3 V LDO, and Part-DB has one bought before with no count. When
+you go to order it, it's NRND. An Active, pin-compatible alternative is in stock at all three
+distributors. That meets (b), so: *Bought before · Migrate to X*, plus a change list (new part
 `preferred`, old part `avoid-new-designs`).
 
 **A less popular part still wins.** You need a new part, and no Part-DB part fits.
 
 | Candidate | Price | Consolidation | Availability | Popularity | US | Score |
 |---|---|---|---|---|---|---|
-| A: cheapest, also covers another need on this board, LCSC and DigiKey only | 2 | 2 | 2 | 0 | 0 | 80 |
-| B: popular, second-sourced, US maker, 30% more expensive, one-off | 0 | 0 | 2 | 2 | 2 | 40 |
+| A: cheapest, also covers another need on this board, LCSC and DigiKey only | 2 | 2 | 2 | 0 | 0 | 75 |
+| B: popular, second-sourced, US maker, 30% more expensive, one-off | 1 | 0 | 2 | 2 | 2 | 62.5 |
 
-A wins on price and consolidation. The report should note its low popularity (no second source).
+A wins because it removes a SKU. The report should note its low popularity (no second source).
