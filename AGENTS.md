@@ -126,6 +126,17 @@ owner applies it. This record is what stops a part from being vetted again.
 | Old part (MPN) | Add tag `avoid-new-designs` | Superseded by the new part |
 | Alternate (MPN) | Add tag `approved-alternate`, note the application | Drop-in for this application only |
 
+**The `preferred` part is the standard, and its baseline is the reference point for any change.** With each
+`preferred` tag, propose a one-line baseline note for the part's comment field:
+
+`Vetted 2027-01-02: 3.3 V 500 mA LDO, SOT-23-5 · $0.18 @ 10 (LCSC) · LCSC/DigiKey/Mouser · Active · score 80 · chosen for: consolidation, availability`
+
+- On a re-vet trigger, or when an alternative is proposed, compare it to the baseline and state the
+  difference (for example "now NRND; was Active" or "needs 1 A; the standard is rated 500 mA").
+  A proposed change must show a switch reason from section 4 in that difference.
+- If a vetted part has no baseline note yet, record one the next time it's vetted. Don't go back
+  and fill in notes for old parts in a separate pass.
+
 - Old stock isn't scrapped. It's used up in prototypes and repairs until it's gone.
 - Create the tags in Part-DB the first time they're needed. They don't exist yet.
 - Ranking by tag: `preferred` is the default, `approved-alternate` only for its noted application,
